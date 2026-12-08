@@ -17,7 +17,7 @@ System do zarządzania lotami, pasażerami oraz rezerwacjami miejsc, realizowany
 * **Język i framework:** Java 21, Spring Boot 4.1.x, Maven (z Maven Wrapperem `./mvnw`).
 * **Moduły Spring:** `spring-boot-starter-web`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-mail`, `spring-boot-starter-actuator` (healthcheck).
 * **Baza danych i migracje:** PostgreSQL 16 (środowisko `docker`), Flyway (`flyway-core`, `flyway-database-postgresql`), H2 w trybie `MODE=PostgreSQL` (testy automatyczne oraz profil `local` bez Dockera).
-* **Dokumentacja API:** `springdoc-openapi-starter-webmvc-ui` w wersji `2.7.x` lub `2.8.x` (kompatybilna ze Spring Boot 4.1.x; Swagger UI pod `/swagger-ui.html`, specyfikacja pod `/v3/api-docs`).
+* **Dokumentacja API:** `springdoc-openapi-starter-webmvc-ui` w wersji `3.1.x` (linia 3.x jest przeznaczona dla Spring Boot 4.x, a 3.1.x jest budowana na Spring Boot 4.1; linia 2.x obsługuje tylko Spring Boot 3.x; Swagger UI pod `/swagger-ui.html`, specyfikacja pod `/v3/api-docs`).
 * **Testy:** JUnit 5, Mockito, AssertJ, Spring MockMvc.
 * **Lokalny serwer SMTP:** Mailpit w Dockerze (SMTP: `1025`, Web UI: `8025`).
 

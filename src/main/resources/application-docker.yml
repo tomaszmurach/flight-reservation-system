@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/flight_reservation}
+    username: ${DB_USERNAME:flight_reservation}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  mail:
+    host: ${MAIL_HOST:mailpit}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+
+app:
+  mail:
+    enabled: ${MAIL_ENABLED:true}

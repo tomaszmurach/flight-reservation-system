@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: flight-reservation-system
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  error:
+    include-stacktrace: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  mail:
+    enabled: false
+    from: ${MAIL_FROM:no-reply@pgl-flights.local}

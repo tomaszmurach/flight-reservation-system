@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:flightreservation;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  h2:
+    console:
+      enabled: true
+
+app:
+  mail:
+    enabled: false
