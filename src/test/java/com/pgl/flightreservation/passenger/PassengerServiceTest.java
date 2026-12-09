@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Optional;
 
 import com.pgl.flightreservation.common.exception.DuplicateResourceException;
+import com.pgl.flightreservation.common.exception.ResourceInUseException;
 import com.pgl.flightreservation.common.exception.ResourceNotFoundException;
 import com.pgl.flightreservation.passenger.dto.PassengerRequest;
 import com.pgl.flightreservation.passenger.dto.PassengerResponse;
+import com.pgl.flightreservation.reservation.ReservationRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -32,6 +34,9 @@ class PassengerServiceTest {
 
     @Mock
     private PassengerRepository passengerRepository;
+
+    @Mock
+    private ReservationRepository reservationRepository;
 
     @InjectMocks
     private PassengerService passengerService;
@@ -152,13 +157,25 @@ class PassengerServiceTest {
     }
 
     @Test
-    void deleteRemovesExistingPassenger() {
+    void deleteRemovesPassengerWithoutReservations() {
         Passenger passenger = existingPassenger();
         when(passengerRepository.findById(PASSENGER_ID)).thenReturn(Optional.of(passenger));
+        when(reservationRepository.countByPassengerId(PASSENGER_ID)).thenReturn(0L);
 
         passengerService.delete(PASSENGER_ID);
 
         verify(passengerRepository).delete(passenger);
+    }
+
+    @Test
+    void deleteRejectsPassengerWithReservations() {
+        when(passengerRepository.findById(PASSENGER_ID)).thenReturn(Optional.of(existingPassenger()));
+        when(reservationRepository.countByPassengerId(PASSENGER_ID)).thenReturn(2L);
+
+        assertThatThrownBy(() -> passengerService.delete(PASSENGER_ID))
+                .isInstanceOf(ResourceInUseException.class)
+                .hasMessage("Passenger with id 1 cannot be deleted because it has 2 reservation(s)");
+        verify(passengerRepository, never()).delete(any(Passenger.class));
     }
 
     @Test
@@ -169,6 +186,7 @@ class PassengerServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Passenger with id 1 not found");
         verify(passengerRepository, never()).delete(any(Passenger.class));
+        verify(reservationRepository, never()).countByPassengerId(any());
     }
 
     private static Passenger existingPassenger() {

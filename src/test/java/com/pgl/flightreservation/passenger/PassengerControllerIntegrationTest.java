@@ -296,16 +296,15 @@ class PassengerControllerIntegrationTest {
         expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", 999_999)), 404, "resource-not-found");
     }
 
-    /**
-     * Until the reservation module adds an explicit check, the {@code ON DELETE RESTRICT} foreign key is the
-     * safety net that keeps passengers with reservations from being deleted.
-     */
     @Test
-    void refusesToDeletePassengerWithReservationsThroughForeignKey() throws Exception {
+    void refusesToDeletePassengerWithReservations() throws Exception {
         long passengerId = createPassenger("Jan", "Kowalski", "jan.kowalski@example.com");
         insertReservation(passengerId);
 
-        expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", passengerId)), 409, "data-integrity-violation");
+        expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", passengerId)), 409, "resource-in-use")
+                .andExpect(jsonPath("$.title").value("Resource In Use"))
+                .andExpect(jsonPath("$.detail").value(
+                        "Passenger with id %d cannot be deleted because it has 1 reservation(s)".formatted(passengerId)));
         assertThat(JdbcTestUtils.countRowsInTable(jdbcTemplate, "passengers")).isOne();
     }
 

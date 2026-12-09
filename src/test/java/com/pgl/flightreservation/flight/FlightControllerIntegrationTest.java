@@ -309,6 +309,48 @@ class FlightControllerIntegrationTest {
     }
 
     @Test
+    void returnsReservedSeatsInNaturalOrderInListDetailsAndSeatMap() throws Exception {
+        long lo381 = createFlight("LO381", "Warsaw (WAW)", "London (LHR)", now.plusDays(7));
+        long fr1902 = createFlight("FR1902", "Krakow (KRK)", "Barcelona (BCN)", now.plusDays(5));
+        createFlight("LO27", "Warsaw (WAW)", "Oslo (OSL)", now.plusDays(9));
+        long passengerId = insertPassenger("jan.kowalski@example.com");
+        insertReservation(lo381, passengerId, "PGL-00000001", "10A");
+        insertReservation(lo381, passengerId, "PGL-00000002", "2A");
+        insertReservation(lo381, passengerId, "PGL-00000003", "12B");
+        insertReservation(lo381, passengerId, "PGL-00000004", "2F");
+        insertReservation(fr1902, passengerId, "PGL-00000005", "20F");
+
+        mockMvc.perform(get(BASE_URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].flightNumber").value("FR1902"))
+                .andExpect(jsonPath("$[0].reservedSeats", contains("20F")))
+                .andExpect(jsonPath("$[1].flightNumber").value("LO381"))
+                .andExpect(jsonPath("$[1].reservedSeats", contains("2A", "2F", "10A", "12B")))
+                .andExpect(jsonPath("$[2].flightNumber").value("LO27"))
+                .andExpect(jsonPath("$[2].reservedSeats", hasSize(0)));
+        mockMvc.perform(get(BASE_URL + "/{id}", lo381))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservedSeats", contains("2A", "2F", "10A", "12B")));
+        mockMvc.perform(get(BASE_URL + "/{id}/seats", lo381))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservedSeats", contains("2A", "2F", "10A", "12B")))
+                .andExpect(jsonPath("$.availableSeatsCount").value(116));
+    }
+
+    @Test
+    void returnsReservedSeatsAfterUpdatingFlight() throws Exception {
+        long id = createFlight("LO381", "Warsaw (WAW)", "London (LHR)", now.plusDays(7));
+        long passengerId = insertPassenger("jan.kowalski@example.com");
+        insertReservation(id, passengerId, "PGL-00000001", "11C");
+        insertReservation(id, passengerId, "PGL-00000002", "9C");
+
+        mockMvc.perform(jsonRequest(put(BASE_URL + "/{id}", id),
+                        flightJson("LO381", "Warsaw (WAW)", "Oslo (OSL)", now.plusDays(8), null, 120, "ONE_WAY")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservedSeats", contains("9C", "11C")));
+    }
+
+    @Test
     void returnsNotFoundForSeatMapOfUnknownFlight() throws Exception {
         expectProblem(mockMvc.perform(get(BASE_URL + "/{id}/seats", 999_999)), 404, "resource-not-found");
     }
@@ -433,16 +475,17 @@ class FlightControllerIntegrationTest {
         expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", 999_999)), 404, "resource-not-found");
     }
 
-    /**
-     * Until the reservation module adds an explicit check, the {@code ON DELETE RESTRICT} foreign key is the
-     * safety net that keeps flights with reservations from being deleted.
-     */
     @Test
-    void refusesToDeleteFlightWithReservationsThroughForeignKey() throws Exception {
+    void refusesToDeleteFlightWithReservations() throws Exception {
         long id = createFlight("LO381", "Warsaw (WAW)", "London (LHR)", now.plusDays(7));
-        insertReservation(id);
+        long passengerId = insertPassenger("jan.kowalski@example.com");
+        insertReservation(id, passengerId, "PGL-00000001", "12A");
+        insertReservation(id, passengerId, "PGL-00000002", "12B");
 
-        expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", id)), 409, "data-integrity-violation");
+        expectProblem(mockMvc.perform(delete(BASE_URL + "/{id}", id)), 409, "resource-in-use")
+                .andExpect(jsonPath("$.title").value("Resource In Use"))
+                .andExpect(jsonPath("$.detail").value(
+                        "Flight with id %d cannot be deleted because it has 2 reservation(s)".formatted(id)));
         assertThat(JdbcTestUtils.countRowsInTable(jdbcTemplate, "flights")).isEqualTo(1);
     }
 
@@ -485,19 +528,22 @@ class FlightControllerIntegrationTest {
         return extractId(mockMvc.perform(jsonRequest(post(BASE_URL), json)).andExpect(status().isCreated()));
     }
 
-    private void insertReservation(long flightId) {
+    private long insertPassenger(String email) {
         LocalDateTime timestamp = LocalDateTime.now(clock);
         jdbcTemplate.update("""
                 INSERT INTO passengers (first_name, last_name, email, phone_number, created_at, updated_at)
-                VALUES ('Jan', 'Kowalski', 'jan.kowalski@example.com', '+48 600 123 456', ?, ?)
-                """, timestamp, timestamp);
-        Long passengerId = jdbcTemplate.queryForObject(
-                "SELECT id FROM passengers WHERE email = 'jan.kowalski@example.com'", Long.class);
+                VALUES ('Jan', 'Kowalski', ?, '+48 600 123 456', ?, ?)
+                """, email, timestamp, timestamp);
+        return jdbcTemplate.queryForObject("SELECT id FROM passengers WHERE email = ?", Long.class, email);
+    }
+
+    private void insertReservation(long flightId, long passengerId, String reservationNumber, String seatNumber) {
+        LocalDateTime timestamp = LocalDateTime.now(clock);
         jdbcTemplate.update("""
                 INSERT INTO reservations (reservation_number, flight_id, passenger_id, seat_number,
                                           created_at, updated_at)
-                VALUES ('PGL-0000TEST', ?, ?, '12A', ?, ?)
-                """, flightId, passengerId, timestamp, timestamp);
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, reservationNumber, flightId, passengerId, seatNumber, timestamp, timestamp);
     }
 
     private Timestamp timestampColumn(long id, String column) {

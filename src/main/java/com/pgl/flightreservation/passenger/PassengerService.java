@@ -3,9 +3,11 @@ package com.pgl.flightreservation.passenger;
 import java.util.List;
 
 import com.pgl.flightreservation.common.exception.DuplicateResourceException;
+import com.pgl.flightreservation.common.exception.ResourceInUseException;
 import com.pgl.flightreservation.common.exception.ResourceNotFoundException;
 import com.pgl.flightreservation.passenger.dto.PassengerRequest;
 import com.pgl.flightreservation.passenger.dto.PassengerResponse;
+import com.pgl.flightreservation.reservation.ReservationRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,9 +20,11 @@ public class PassengerService {
     static final Sort DEFAULT_SORT = Sort.by("lastName", "firstName", "id");
 
     private final PassengerRepository passengerRepository;
+    private final ReservationRepository reservationRepository;
 
-    public PassengerService(PassengerRepository passengerRepository) {
+    public PassengerService(PassengerRepository passengerRepository, ReservationRepository reservationRepository) {
         this.passengerRepository = passengerRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     public List<PassengerResponse> findAll(String search) {
@@ -55,7 +59,12 @@ public class PassengerService {
 
     @Transactional
     public void delete(Long id) {
-        passengerRepository.delete(getPassenger(id));
+        Passenger passenger = getPassenger(id);
+        long reservationCount = reservationRepository.countByPassengerId(id);
+        if (reservationCount > 0) {
+            throw new ResourceInUseException(RESOURCE, id, reservationCount);
+        }
+        passengerRepository.delete(passenger);
     }
 
     private Passenger getPassenger(Long id) {

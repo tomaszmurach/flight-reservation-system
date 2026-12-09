@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -18,11 +19,14 @@ import java.util.stream.IntStream;
 import com.pgl.flightreservation.common.exception.BusinessValidationException;
 import com.pgl.flightreservation.common.exception.DuplicateResourceException;
 import com.pgl.flightreservation.common.exception.FlightAlreadyDepartedException;
+import com.pgl.flightreservation.common.exception.ResourceInUseException;
 import com.pgl.flightreservation.common.exception.ResourceNotFoundException;
 import com.pgl.flightreservation.config.ClockConfig;
 import com.pgl.flightreservation.flight.dto.FlightRequest;
 import com.pgl.flightreservation.flight.dto.FlightResponse;
 import com.pgl.flightreservation.flight.dto.FlightSeatsResponse;
+import com.pgl.flightreservation.reservation.ReservationRepository;
+import com.pgl.flightreservation.reservation.ReservedSeatView;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,11 +51,14 @@ class FlightServiceTest {
     @Mock
     private FlightRepository flightRepository;
 
+    @Mock
+    private ReservationRepository reservationRepository;
+
     private FlightService flightService;
 
     @BeforeEach
     void setUp() {
-        flightService = new FlightService(flightRepository, FIXED_CLOCK);
+        flightService = new FlightService(flightRepository, reservationRepository, FIXED_CLOCK);
     }
 
     @Test
@@ -63,6 +70,17 @@ class FlightServiceTest {
 
         assertThat(response).isEqualTo(new FlightResponse(FLIGHT_ID, "LO381", "Warsaw (WAW)", "London (LHR)",
                 FUTURE_DEPARTURE, null, 165, TripType.ONE_WAY, false, List.of()));
+    }
+
+    @Test
+    void findByIdReturnsReservedSeatsInNaturalOrder() {
+        when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(flight(FLIGHT_ID, "LO381",
+                FUTURE_DEPARTURE)));
+        when(reservationRepository.findSeatNumbersByFlightId(FLIGHT_ID))
+                .thenReturn(List.of("10A", "2B", "1F", "2A", "20C"));
+
+        assertThat(flightService.findById(FLIGHT_ID).reservedSeats())
+                .containsExactly("1F", "2A", "2B", "10A", "20C");
     }
 
     @Test
@@ -107,6 +125,36 @@ class FlightServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void findAllLoadsReservedSeatsOfAllFlightsWithSingleQueryInNaturalOrder() {
+        when(flightRepository.findAll(any(Specification.class), eq(FlightService.DEFAULT_SORT)))
+                .thenReturn(List.of(flight(1L, "LO381", FUTURE_DEPARTURE), flight(2L, "FR1902", FUTURE_DEPARTURE),
+                        flight(3L, "LO27", FUTURE_DEPARTURE)));
+        when(reservationRepository.findReservedSeatsByFlightIds(List.of(1L, 2L, 3L))).thenReturn(List.of(
+                reservedSeat(1L, "12B"), reservedSeat(2L, "3C"), reservedSeat(1L, "2A"), reservedSeat(1L, "10A")));
+
+        List<FlightResponse> flights = flightService.findAll(null, null, null);
+
+        assertThat(flights).extracting(FlightResponse::flightNumber, FlightResponse::reservedSeats)
+                .containsExactly(
+                        tuple("LO381", List.of("2A", "10A", "12B")),
+                        tuple("FR1902", List.of("3C")),
+                        tuple("LO27", List.of()));
+        verify(reservationRepository).findReservedSeatsByFlightIds(List.of(1L, 2L, 3L));
+        verify(reservationRepository, never()).findSeatNumbersByFlightId(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findAllSkipsReservedSeatsQueryWhenNoFlightMatches() {
+        when(flightRepository.findAll(any(Specification.class), eq(FlightService.DEFAULT_SORT)))
+                .thenReturn(List.of());
+
+        assertThat(flightService.findAll("nowhere", null, null)).isEmpty();
+        verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void findAllAcceptsBlankAndCaseInsensitiveTripType() {
         when(flightRepository.findAll(any(Specification.class), eq(FlightService.DEFAULT_SORT)))
                 .thenReturn(List.of());
@@ -144,6 +192,7 @@ class FlightServiceTest {
                         TripType.ONE_WAY);
         assertThat(response).isEqualTo(new FlightResponse(42L, "LO381", "Warsaw (WAW)", "London (LHR)",
                 FUTURE_DEPARTURE, null, 165, TripType.ONE_WAY, false, List.of()));
+        verifyNoInteractions(reservationRepository);
     }
 
     @Test
@@ -228,12 +277,13 @@ class FlightServiceTest {
         when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(flight));
         when(flightRepository.existsByFlightNumberAndIdNot("LO382", FLIGHT_ID)).thenReturn(false);
         when(flightRepository.saveAndFlush(flight)).thenReturn(flight);
+        when(reservationRepository.findSeatNumbersByFlightId(FLIGHT_ID)).thenReturn(List.of("12A", "3F"));
 
         FlightResponse response = flightService.update(FLIGHT_ID, new FlightRequest("lo382", "Warsaw (WAW)",
                 "Paris (CDG)", newDeparture, newDeparture.plusDays(3), 140, TripType.ROUND_TRIP));
 
         assertThat(response).isEqualTo(new FlightResponse(FLIGHT_ID, "LO382", "Warsaw (WAW)", "Paris (CDG)",
-                newDeparture, newDeparture.plusDays(3), 140, TripType.ROUND_TRIP, false, List.of()));
+                newDeparture, newDeparture.plusDays(3), 140, TripType.ROUND_TRIP, false, List.of("3F", "12A")));
     }
 
     @Test
@@ -331,13 +381,26 @@ class FlightServiceTest {
     }
 
     @Test
-    void deleteRemovesExistingFlight() {
+    void deleteRemovesFlightWithoutReservations() {
         Flight flight = flight(FLIGHT_ID, "LO381", FUTURE_DEPARTURE);
         when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(flight));
+        when(reservationRepository.countByFlightId(FLIGHT_ID)).thenReturn(0L);
 
         flightService.delete(FLIGHT_ID);
 
         verify(flightRepository).delete(flight);
+    }
+
+    @Test
+    void deleteRejectsFlightWithReservations() {
+        when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(flight(FLIGHT_ID, "LO381",
+                FUTURE_DEPARTURE)));
+        when(reservationRepository.countByFlightId(FLIGHT_ID)).thenReturn(3L);
+
+        assertThatThrownBy(() -> flightService.delete(FLIGHT_ID))
+                .isInstanceOf(ResourceInUseException.class)
+                .hasMessage("Flight with id 1 cannot be deleted because it has 3 reservation(s)");
+        verify(flightRepository, never()).delete(any(Flight.class));
     }
 
     @Test
@@ -348,6 +411,7 @@ class FlightServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Flight with id 1 not found");
         verify(flightRepository, never()).delete(any(Flight.class));
+        verify(reservationRepository, never()).countByFlightId(any());
     }
 
     @Test
@@ -364,12 +428,25 @@ class FlightServiceTest {
     }
 
     @Test
+    void getSeatsReturnsReservedSeatsInNaturalOrderAndRemainingCount() {
+        when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(flight(FLIGHT_ID, "LO381",
+                FUTURE_DEPARTURE)));
+        when(reservationRepository.findSeatNumbersByFlightId(FLIGHT_ID)).thenReturn(List.of("12B", "2A"));
+
+        FlightSeatsResponse seats = flightService.getSeats(FLIGHT_ID);
+
+        assertThat(seats.reservedSeats()).containsExactly("2A", "12B");
+        assertThat(seats.availableSeatsCount()).isEqualTo(118);
+    }
+
+    @Test
     void getSeatsThrowsWhenFlightDoesNotExist() {
         when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> flightService.getSeats(FLIGHT_ID))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Flight with id 1 not found");
+        verifyNoInteractions(reservationRepository);
     }
 
     private void assertBusinessValidationFails(ThrowingCallable call,
@@ -390,6 +467,20 @@ class FlightServiceTest {
     private static Flight flight(long id, String flightNumber, LocalDateTime departure) {
         return withId(new Flight(flightNumber, "Warsaw (WAW)", "London (LHR)", departure, null, 165,
                 TripType.ONE_WAY), id);
+    }
+
+    private static ReservedSeatView reservedSeat(long flightId, String seatNumber) {
+        return new ReservedSeatView() {
+            @Override
+            public Long getFlightId() {
+                return flightId;
+            }
+
+            @Override
+            public String getSeatNumber() {
+                return seatNumber;
+            }
+        };
     }
 
     private static Flight withId(Flight flight, long id) {
