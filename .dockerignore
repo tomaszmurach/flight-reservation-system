@@ -1,0 +1,7 @@
+# Allowlist: the build context contains only what the Dockerfile needs.
+# Everything else (target/, .git/, IDE settings, .env, docs, frontend/, logs) stays out of the image.
+*
+!pom.xml
+!mvnw
+!.mvn/wrapper/maven-wrapper.properties
+!src/main/
