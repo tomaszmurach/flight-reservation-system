@@ -1,42 +1,34 @@
 # Flight Reservation System
 
-A REST API and web application for managing **flights**, **passengers** and **seat reservations**, built with Java 21,
-Spring Boot 4.1 and React.
+REST API i aplikacja webowa do zarządzania **lotami**, **pasażerami** oraz **rezerwacjami miejsc**, zbudowane w oparciu o Java 21, Spring Boot 4.1 i React.
 
-The system covers full CRUD for the three resources, a seat map for each flight (rows `1–20`, seats `A–F`),
-protection against double-booking a seat (in the service layer and in the database), business rules for flights that
-have already departed, and an e-mail confirmation for every new reservation. Every error is returned as an
-RFC 7807 `ProblemDetail`.
+System obejmuje pełny CRUD dla wszystkich trzech zasobów, mapę miejsc dla każdego lotu (rzędy `1–20`, miejsca `A–F`), ochronę przed podwójną rezerwacją tego samego miejsca (w warstwie serwisowej i w bazie danych), reguły biznesowe dla lotów, które już się odbyły, oraz potwierdzenie e-mail dla każdej nowej rezerwacji. Każdy błąd jest zwracany w formacie RFC 7807 `ProblemDetail`.
 
-A React single-page app lets you manage all three resources and pick seats on an interactive cabin map. It shows
-how many of the 120 seats of each flight are taken, marks fully booked flights, and pages through the reservations
-list.
+Aplikacja SPA w React pozwala zarządzać wszystkimi trzema zasobami i wybierać miejsca na interaktywnej mapie kabiny. Pokazuje, ile ze 120 miejsc każdego lotu jest zajętych, oznacza loty w pełni zarezerwowane i stronicuje listę rezerwacji.
 
-The whole stack (web UI + API + PostgreSQL 16 + Mailpit) starts with Docker Compose. A Docker-free mode (in-memory H2) is
-available for quick local runs, and the test suite needs no Docker at all.
+Cały stos (interfejs webowy + API + PostgreSQL 16 + Mailpit) uruchamia się przez Docker Compose. Do szybkiego uruchomienia lokalnego dostępny jest tryb bez Dockera (baza H2 w pamięci), a zestaw testów w ogóle nie wymaga Dockera.
 
-## Tech stack
+## Stack technologiczny
 
-| Area | Technology |
+| Obszar | Technologia |
 | :--- | :--- |
-| Language / runtime | Java 21 (Eclipse Temurin) |
+| Język / środowisko | Java 21 (Eclipse Temurin) |
 | Framework | Spring Boot 4.1.3 (Web MVC, Data JPA, Validation, Mail, Actuator) |
-| Persistence | Hibernate ORM 7, PostgreSQL 16, H2 (`MODE=PostgreSQL`) for tests and the `local` profile |
-| Schema migrations | Flyway |
-| API documentation | OpenAPI 3 via springdoc-openapi 3.1.1 (Swagger UI) |
-| E-mail | Spring Mail (`JavaMailSender`) + [Mailpit](https://mailpit.axllent.org/) as a local SMTP server and inbox |
-| Testing | JUnit 5, Mockito, AssertJ, Spring MockMvc |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router; Vitest and ESLint |
-| Build / packaging | Maven (wrapper included), multi-stage Docker images, Nginx for the web UI, Docker Compose |
+| Persystencja | Hibernate ORM 7, PostgreSQL 16, H2 (`MODE=PostgreSQL`) dla testów i profilu `local` |
+| Migracje schematu | Flyway |
+| Dokumentacja API | OpenAPI 3 przez springdoc-openapi 3.1.1 (Swagger UI) |
+| Poczta e-mail | Spring Mail (`JavaMailSender`) + [Mailpit](https://mailpit.axllent.org/) jako lokalny serwer SMTP i skrzynka odbiorcza |
+| Testy | JUnit 5, Mockito, AssertJ, Spring MockMvc |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router; Vitest i ESLint |
+| Budowanie / pakowanie | Maven (wrapper w repozytorium), wieloetapowe obrazy Docker, Nginx dla interfejsu webowego, Docker Compose |
 
-## Quick start
+## Szybki start
 
-### Option A: Docker Compose (recommended)
+### Opcja A: Docker Compose (zalecana)
 
-Prerequisites: Docker with Docker Compose v2. Ports `3000`, `8080`, `5432`, `1025` and `8025` must be free.
+Wymagania: Docker z Docker Compose v2. Porty `3000`, `8080`, `5432`, `1025` i `8025` muszą być wolne.
 
-The stack reads its database credentials from a `.env` file, which is not committed. Create it from the template
-first:
+Stos odczytuje dane dostępowe do bazy z pliku `.env`, który nie jest commitowany do repozytorium. Najpierw utwórz go na podstawie szablonu:
 
 ```bash
 cp .env.example .env            # Linux / macOS
@@ -48,34 +40,30 @@ Copy-Item .env.example .env     # Windows PowerShell
 docker compose up --build
 ```
 
-If `.env` is missing, `docker compose` stops at once with an error such as `required variable POSTGRES_PASSWORD is missing a value:
-Copy .env.example to .env`. No container or volume is created. No password has a default value in
-`docker-compose.yml` or in the application configuration.
+Jeśli brakuje pliku `.env`, `docker compose` natychmiast przerywa uruchomienie z komunikatem takim jak `required variable POSTGRES_PASSWORD is missing a value: Copy .env.example to .env`. Nie powstaje żaden kontener ani wolumen. Żadne hasło nie ma wartości domyślnej ani w `docker-compose.yml`, ani w konfiguracji aplikacji.
 
-Compose starts four services:
+Compose uruchamia cztery usługi:
 
-| Service | Image | Purpose |
+| Usługa | Obraz | Przeznaczenie |
 | :--- | :--- | :--- |
-| `postgres` | `postgres:16-alpine` | Database with a named volume `postgres-data`; health checked with `pg_isready` |
-| `mailpit` | `axllent/mailpit:v1.34.1` | SMTP server on `1025` and web inbox on `8025` |
-| `backend` | built from `Dockerfile` | The API on `8080`; starts once PostgreSQL is healthy; health checked via Actuator |
-| `frontend` | built from `frontend/Dockerfile` | Nginx serving the web UI on `3000` and proxying `/api/` to the backend; starts once the backend is healthy |
+| `postgres` | `postgres:16-alpine` | Baza danych z nazwanym wolumenem `postgres-data`; healthcheck przez `pg_isready` |
+| `mailpit` | `axllent/mailpit:v1.34.1` | Serwer SMTP na porcie `1025` i skrzynka webowa na porcie `8025` |
+| `backend` | budowany z `Dockerfile` | API na porcie `8080`; startuje po osiągnięciu stanu healthy przez PostgreSQL; healthcheck przez Actuator |
+| `frontend` | budowany z `frontend/Dockerfile` | Nginx serwujący interfejs webowy na porcie `3000` i przekierowujący `/api/` do backendu; startuje po osiągnięciu stanu healthy przez backend |
 
-On first start, Flyway creates the schema and loads the [demo data](#demo-data). Open the web UI at
-http://localhost:3000.
+Przy pierwszym uruchomieniu Flyway tworzy schemat i ładuje [dane demonstracyjne](#dane-demonstracyjne). Otwórz aplikację webową pod adresem http://localhost:3000.
 
-Useful commands:
+Przydatne polecenia:
 
 ```bash
-docker compose logs -f backend   # follow the application log
-docker compose down              # stop, keep the database volume
-docker compose down -v           # stop and delete all data (the next start re-seeds the database)
+docker compose logs -f backend   # podgląd logów aplikacji na żywo
+docker compose down              # zatrzymanie z zachowaniem wolumenu bazy danych
+docker compose down -v           # zatrzymanie i usunięcie wszystkich danych (kolejny start załaduje seed od nowa)
 ```
 
-### Option B: Locally without Docker
+### Opcja B: Lokalnie bez Dockera
 
-Prerequisites: JDK 21. The application runs on an in-memory H2 database (`MODE=PostgreSQL`) with the same Flyway
-migrations and demo data. E-mails are written to the application log instead of being sent.
+Wymagania: JDK 21. Aplikacja działa na bazie H2 w pamięci (`MODE=PostgreSQL`) z tymi samymi migracjami Flyway i danymi demonstracyjnymi. Wiadomości e-mail są wypisywane w logach aplikacji zamiast wysyłane przez SMTP.
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
@@ -85,12 +73,11 @@ migrations and demo data. E-mails are written to the application log instead of 
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-The data lives in memory and is reset on every restart.
+Dane są przechowywane w pamięci i resetują się przy każdym restarcie.
 
-### Option C: Web UI development server
+### Opcja C: Serwer deweloperski frontendu
 
-Prerequisites: Node.js 22 (22.12 or newer). The Vite dev server serves the web UI with hot reload and proxies `/api`
-to `http://localhost:8080`, so start the backend first with option A or B.
+Wymagania: Node.js 22 (22.12 lub nowszy). Serwer deweloperski Vite serwuje interfejs webowy z hot reloadem i przekierowuje `/api` do `http://localhost:8080`, dlatego najpierw uruchom backend w opcji A lub B.
 
 ```bash
 cd frontend
@@ -98,43 +85,40 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Other scripts: `npm run build` (type check and production bundle in `frontend/dist`), `npm run lint` and
-`npm test`.
+Pozostałe skrypty: `npm run build` (sprawdzenie typów i produkcyjny build w `frontend/dist`), `npm run lint` oraz `npm test`.
 
-### URLs
+### Adresy URL
 
-| What | URL | Available in |
+| Zasób | URL | Dostępny w |
 | :--- | :--- | :--- |
-| Web UI | http://localhost:3000 | Docker |
-| Web UI (dev server) | http://localhost:5173 | `npm run dev` |
+| Interfejs webowy | http://localhost:3000 | Docker |
+| Interfejs webowy (serwer dev) | http://localhost:5173 | `npm run dev` |
 | Swagger UI | http://localhost:8080/swagger-ui.html | Docker, local |
-| OpenAPI specification (JSON) | http://localhost:8080/v3/api-docs | Docker, local |
-| Health check | http://localhost:8080/actuator/health | Docker, local |
-| Mailpit inbox | http://localhost:8025 | Docker |
-| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:flightreservation`, user `sa`, empty password; connects to the running in-memory database, which is initialised with the settings from `application-local.yml`) | local |
+| Specyfikacja OpenAPI (JSON) | http://localhost:8080/v3/api-docs | Docker, local |
+| Healthcheck | http://localhost:8080/actuator/health | Docker, local |
+| Skrzynka Mailpit | http://localhost:8025 | Docker |
+| Konsola H2 | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:flightreservation`, użytkownik `sa`, puste hasło; łączy się z działającą bazą w pamięci zainicjalizowaną ustawieniami z `application-local.yml`) | local |
 
-## Configuration
+## Konfiguracja
 
-All settings are read from environment variables. With Docker Compose, put them in `.env`.
+Wszystkie ustawienia są odczytywane ze zmiennych środowiskowych. Przy korzystaniu z Docker Compose umieść je w pliku `.env`.
 
-| Variable | Default | Description |
+| Zmienna | Domyślna wartość | Opis |
 | :--- | :--- | :--- |
-| `POSTGRES_DB` | *(required)* | Database name; also used to build the backend's JDBC URL |
-| `POSTGRES_USER` | *(required)* | Database user |
-| `POSTGRES_PASSWORD` | *(required)* | Database password |
-| `POSTGRES_HOST_PORT` | `5432` | Host port for connecting a database client (bound to `127.0.0.1` only) |
-| `FRONTEND_HOST_PORT` | `3000` | Host port of the web UI (bound to `127.0.0.1` only) |
-| `MAIL_ENABLED` | `true` | `true` sends e-mails over SMTP; `false` only logs them |
-| `MAIL_FROM` | `no-reply@pgl-flights.local` | Sender address of the confirmation e-mails |
-| `MAIL_HOST` | `mailpit` | SMTP host |
-| `MAIL_PORT` | `1025` | SMTP port |
-| `MAIL_USERNAME` / `MAIL_PASSWORD` | *(empty)* | SMTP credentials |
-| `MAIL_SMTP_AUTH` | `false` | Enables SMTP authentication |
-| `MAIL_SMTP_STARTTLS` | `false` | Enables STARTTLS |
+| `POSTGRES_DB` | *(wymagana)* | Nazwa bazy danych; używana również do zbudowania adresu JDBC backendu |
+| `POSTGRES_USER` | *(wymagana)* | Użytkownik bazy danych |
+| `POSTGRES_PASSWORD` | *(wymagana)* | Hasło do bazy danych |
+| `POSTGRES_HOST_PORT` | `5432` | Port hosta do podłączenia klienta bazy danych (zbindowany wyłącznie na `127.0.0.1`) |
+| `FRONTEND_HOST_PORT` | `3000` | Port hosta dla interfejsu webowego (zbindowany wyłącznie na `127.0.0.1`) |
+| `MAIL_ENABLED` | `true` | `true` wysyła e-maile przez SMTP; `false` wyłącznie je loguje |
+| `MAIL_FROM` | `no-reply@pgl-flights.local` | Adres nadawcy e-maili z potwierdzeniem |
+| `MAIL_HOST` | `mailpit` | Host serwera SMTP |
+| `MAIL_PORT` | `1025` | Port serwera SMTP |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | *(puste)* | Dane uwierzytelniania SMTP |
+| `MAIL_SMTP_AUTH` | `false` | Włącza uwierzytelnianie SMTP |
+| `MAIL_SMTP_STARTTLS` | `false` | Włącza STARTTLS |
 
-To use a real SMTP server instead of Mailpit, no code changes are needed. Add the following to `.env` and recreate the
-`backend` container with `docker compose up -d backend`. A plain `docker compose restart` does not pick up changes
-in `.env`.
+Aby użyć prawdziwego serwera SMTP zamiast Mailpita, nie trzeba zmieniać kodu. Dodaj poniższe wpisy do `.env` i odtwórz kontener `backend` poleceniem `docker compose up -d backend`. Samo `docker compose restart` nie wczytuje zmian z `.env`.
 
 ```dotenv
 MAIL_HOST=smtp.example.com
@@ -146,77 +130,73 @@ MAIL_SMTP_STARTTLS=true
 MAIL_FROM=reservations@your-domain.com
 ```
 
-## Demo data
+## Dane demonstracyjne
 
-The `docker` and `local` profiles load demo data on startup. The automated tests start with an empty schema.
+Profile `docker` i `local` ładują dane demonstracyjne przy starcie. Testy automatyczne startują na pustym schemacie.
 
-| Flight | Route | Departure | Type | Reserved seats | Shows |
+| Lot | Trasa | Wylot | Typ | Zajęte miejsca | Co pokazuje |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `LH1347` | Gdansk (GDN) → Frankfurt (FRA) | 2025-03-14 11:40 | `ONE_WAY` | `7F` | Departed flight with a reservation: it cannot be edited or deleted (`409`), and its reservation cannot be changed or cancelled |
-| `AF1147` | Warsaw (WAW) → Paris (CDG) | 2025-05-10 09:15 | `ONE_WAY` | none | Departed flight without reservations: it cannot be edited, but it can be deleted (`204`) |
-| `LO381` | Warsaw (WAW) → London (LHR) | 2027-06-20 08:30 | `ONE_WAY` | `1A`, `12A`, `12B` | Upcoming flight with a few reservations |
-| `LO27` | Warsaw (WAW) → New York (JFK) | 2027-07-10 16:05, return 2027-07-24 18:40 | `ROUND_TRIP` | `3C` | Round trip |
-| `BA851` | Warsaw (WAW) → London (LHR) | 2027-08-15 12:30 | `ONE_WAY` | all 120 | Fully booked flight (`120 / 120`, no seat left) |
-| `FR1902` | Krakow (KRK) → Barcelona (BCN) | 2027-09-05 06:15 | `ONE_WAY` | none | Empty upcoming flight |
+| `LH1347` | Gdansk (GDN) → Frankfurt (FRA) | 2025-03-14 11:40 | `ONE_WAY` | `7F` | Lot po wylocie z rezerwacją: nie można go edytować ani usunąć (`409`), a jego rezerwacji nie można zmienić ani anulować |
+| `AF1147` | Warsaw (WAW) → Paris (CDG) | 2025-05-10 09:15 | `ONE_WAY` | brak | Lot po wylocie bez rezerwacji: nie można go edytować, ale można go usunąć (`204`) |
+| `LO381` | Warsaw (WAW) → London (LHR) | 2027-06-20 08:30 | `ONE_WAY` | `1A`, `12A`, `12B` | Nadchodzący lot z kilkoma rezerwacjami |
+| `LO27` | Warsaw (WAW) → New York (JFK) | 2027-07-10 16:05, powrót 2027-07-24 18:40 | `ROUND_TRIP` | `3C` | Lot w obie strony |
+| `BA851` | Warsaw (WAW) → London (LHR) | 2027-08-15 12:30 | `ONE_WAY` | wszystkie 120 | Lot w pełni zarezerwowany (`120 / 120`, brak wolnych miejsc) |
+| `FR1902` | Krakow (KRK) → Barcelona (BCN) | 2027-09-05 06:15 | `ONE_WAY` | brak | Pusty nadchodzący lot |
 
-| Passenger | E-mail | Reservations |
+| Pasażer | E-mail | Rezerwacje |
 | :--- | :--- | :--- |
 | Jan Kowalski | `jan.kowalski@example.com` | `PGL-8F3A2C1B` (`LO381`, `12A`) |
 | Anna Nowak | `anna.nowak@example.com` | `PGL-5C8E1A73` (`LO381`, `1A`), `PGL-4D7E9B20` (`LO27`, `3C`) |
-| John Smith | `john.smith@example.com` | `PGL-A1C5E3F7` (`LH1347`, `7F`, departed) |
-| Łukasz Wiśniewski | `lukasz.wisniewski@example.com` | none, so he can be deleted (`204`); his name shows UTF-8 handling in Mailpit |
-| Maria Zielińska | `maria.zielinska@example.com` | `PGL-9E2B7D46` (`LO381`, `12B`) and all 120 seats of `BA851` (`PGL-F000001A` … `PGL-F000020F`) |
+| John Smith | `john.smith@example.com` | `PGL-A1C5E3F7` (`LH1347`, `7F`, lot po wylocie) |
+| Łukasz Wiśniewski | `lukasz.wisniewski@example.com` | brak, więc można go usunąć (`204`); jego imię i nazwisko pozwala sprawdzić obsługę UTF-8 w Mailpicie |
+| Maria Zielińska | `maria.zielinska@example.com` | `PGL-9E2B7D46` (`LO381`, `12B`) oraz wszystkie 120 miejsc lotu `BA851` (`PGL-F000001A` … `PGL-F000020F`) |
 
-In total there are 6 flights, 5 passengers and 125 reservations, which is enough to page through the reservations
-list in the web UI.
+Łącznie w bazie jest 6 lotów, 5 pasażerów i 125 rezerwacji — wystarczająco dużo, aby przetestować paginację listy rezerwacji w interfejsie webowym.
 
-## API overview
+## Przegląd API
 
-Base path: `/api/v1`. All request and response bodies are JSON. The Swagger UI documents the full contract.
+Ścieżka bazowa: `/api/v1`. Wszystkie ciała żądań i odpowiedzi są w formacie JSON. Pełny kontrakt dokumentuje Swagger UI.
 
-| Resource | Endpoints |
+| Zasób | Endpointy |
 | :--- | :--- |
-| Flights | `GET /flights` (filters: `origin`, `destination`, `tripType`) · `GET /flights/{id}` · `GET /flights/{id}/seats` · `POST /flights` · `PUT /flights/{id}` · `DELETE /flights/{id}` |
-| Passengers | `GET /passengers` (filter: `search` across first name, last name and e-mail) · `GET /passengers/{id}` · `POST /passengers` · `PUT /passengers/{id}` · `DELETE /passengers/{id}` |
-| Reservations | `GET /reservations` (filters: `flightId`, `passengerId`, `reservationNumber`) · `GET /reservations/{id}` · `POST /reservations` · `PUT /reservations/{id}` · `DELETE /reservations/{id}` |
+| Flights | `GET /flights` (filtry: `origin`, `destination`, `tripType`) · `GET /flights/{id}` · `GET /flights/{id}/seats` · `POST /flights` · `PUT /flights/{id}` · `DELETE /flights/{id}` |
+| Passengers | `GET /passengers` (filtr: `search` po imieniu, nazwisku i adresie e-mail) · `GET /passengers/{id}` · `POST /passengers` · `PUT /passengers/{id}` · `DELETE /passengers/{id}` |
+| Reservations | `GET /reservations` (filtry: `flightId`, `passengerId`, `reservationNumber`) · `GET /reservations/{id}` · `POST /reservations` · `PUT /reservations/{id}` · `DELETE /reservations/{id}` |
 
-Text filters are case-insensitive "contains" matches. Blank values are ignored, and `%` and `_` are matched
-literally.
+Filtry tekstowe wyszukują fragment tekstu bez rozróżniania wielkości liter („contains”). Puste lub złożone z samych spacji wartości są ignorowane, a znaki `%` i `_` są dopasowywane dosłownie.
 
-Key business rules:
+Najważniejsze reguły biznesowe:
 
-- A seat can be reserved only once per flight (`409 seat-already-reserved`).
-- Reservations for a flight that has already departed cannot be created, changed or cancelled, and a departed flight
-  cannot be edited (`409 flight-already-departed`).
-- A flight or passenger with reservations cannot be deleted (`409 resource-in-use`).
-- `flightNumber` and passenger `email` are unique (`409 duplicate-resource`).
-- A new reservation triggers a confirmation e-mail after the database commit. Changing a reservation sends no
-  e-mail.
+- Miejsce można zarezerwować tylko raz w ramach danego lotu (`409 seat-already-reserved`).
+- Nie można tworzyć, modyfikować ani anulować rezerwacji dla lotu, który już się odbył, a lotu po wylocie nie można edytować (`409 flight-already-departed`).
+- Nie można usunąć lotu ani pasażera posiadającego rezerwacje (`409 resource-in-use`).
+- `flightNumber` oraz `email` pasażera są unikalne (`409 duplicate-resource`).
+- Utworzenie nowej rezerwacji wyzwala wysyłkę e-maila z potwierdzeniem po zatwierdzeniu transakcji w bazie. Edycja rezerwacji nie wysyła e-maila.
 
-### Examples
+### Przykłady
 
-The examples use bash syntax. In PowerShell, call `curl.exe` and adjust the quoting, or use the Swagger UI.
+Przykłady używają składni bash. W PowerShellu wywołuj `curl.exe` z odpowiednim cytowaniem albo skorzystaj ze Swagger UI.
 
 ```bash
-# List flights from Warsaw
+# Lista lotów z Warszawy
 curl "http://localhost:8080/api/v1/flights?origin=warsaw"
 
-# Seat map of a flight
+# Mapa miejsc lotu
 curl http://localhost:8080/api/v1/flights/1/seats
 
-# Create a passenger (input is trimmed and the e-mail lower-cased)
+# Utworzenie pasażera (dane są przycinane, a adres e-mail zamieniany na małe litery)
 curl -X POST http://localhost:8080/api/v1/passengers \
   -H "Content-Type: application/json" \
   -d '{"firstName":"Ewa","lastName":"Zielinska","email":"Ewa.Zielinska@example.com","phoneNumber":"+48 512 345 678"}'
 
-# Reserve seat 14C on flight LO381 (id 1) for Łukasz Wiśniewski (id 4); the confirmation appears in Mailpit
+# Rezerwacja miejsca 14C na locie LO381 (id 1) dla Łukasza Wiśniewskiego (id 4); potwierdzenie pojawi się w Mailpicie
 # (http://localhost:8025)
 curl -X POST http://localhost:8080/api/v1/reservations \
   -H "Content-Type: application/json" \
   -d '{"flightId":1,"passengerId":4,"seatNumber":"14c"}'
 ```
 
-Reserving a seat that is already taken returns `409 Conflict`:
+Próba rezerwacji już zajętego miejsca zwraca `409 Conflict`:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/reservations \
@@ -235,88 +215,40 @@ curl -X POST http://localhost:8080/api/v1/reservations \
 }
 ```
 
-Validation errors (`400`) also include a `fieldErrors` map, for example
-`{"email": "must be a well-formed email address"}`.
+Błędy walidacji (`400`) zawierają dodatkowo mapę `fieldErrors`, na przykład `{"email": "must be a well-formed email address"}`.
 
-The confirmation e-mail has the subject `Flight Reservation Confirmation - {reservationNumber} ({flightNumber})`.
-The body contains the passenger name, reservation number, flight number, departure date and time, route and seat.
+E-mail z potwierdzeniem ma temat `Flight Reservation Confirmation - {reservationNumber} ({flightNumber})`. Treść zawiera imię i nazwisko pasażera, numer rezerwacji, numer lotu, datę i godzinę wylotu, trasę oraz numer miejsca.
 
-## Architectural decisions
+## Decyzje architektoniczne
 
-1. **The seat belongs to the reservation, not to the flight.** A flight has many reservations, so `seat_number` lives
-   in `reservations`. `FlightResponse` exposes the sorted list of reserved seats (`reservedSeats`), and
-   `/flights/{id}/seats` returns the full cabin map.
-2. **Flights have a departure date.** The original task needed a departure date in the confirmation e-mail and a
-   "has departed" status, so `Flight` stores `departureDateTime`, plus `returnDepartureDateTime` for round trips.
-3. **Normalised tables, flat DTOs.** `reservations` stores only foreign keys, so changes to a passenger's e-mail or
-   phone number show up in their reservations at once. `ReservationResponse` is still a flat object with the flight
-   and passenger details the client needs.
-4. **`departed` is computed from an injected `Clock` in `Europe/Warsaw`.** The flag is never stored: it is
-   `departureDateTime.isBefore(LocalDateTime.now(clock))`. The `Clock` bean is pinned to `Europe/Warsaw`, so a
-   container running in UTC gives the same answers, and tests use `Clock.fixed(...)` to be deterministic. JPA
-   auditing (`created_at` / `updated_at`) uses the same `Clock`. The demo seed script fills these audit columns
-   with the database's `CURRENT_TIMESTAMP`; they are not exposed through the API.
-5. **Delete and edit policy.** Deleting a flight or passenger that still has reservations returns `409`. The database
-   enforces the same rule with `ON DELETE RESTRICT`. A flight can be created with a past date, for demos, but once it
-   has departed neither the flight nor its reservations can be changed.
-6. **Two-level protection against double booking.** `ReservationService` first checks whether the seat is free and
-   returns a clear `409 seat-already-reserved`. The constraint `uq_reservations_flight_seat UNIQUE (flight_id,
-   seat_number)` catches concurrent requests that pass that check at the same time. `saveAndFlush` surfaces the
-   violation inside the request, and the global handler maps it to the same `409`. On PostgreSQL, 12 parallel
-   requests for one seat give exactly one `201` and eleven `409`s.
-7. **Uniform cabin layout.** Every flight has rows `1–20` and seats `A–F` (120 seats). Seat numbers are trimmed,
-   upper-cased and validated against `^([1-9]|1[0-9]|20)[A-F]$`.
-8. **`flightNumber` is unique, as a deliberate simplification.** Real airlines reuse a flight number every day, so
-   the natural key would be `(flight_number, departure_date_time)`. Here a unique flight number keeps the API and UI
-   simple. The surrogate `id` key means this can be relaxed later without breaking references.
-9. **No lazy loading outside transactions, no N+1 queries.** `spring.jpa.open-in-view` is disabled. Reservation
-   queries load the flight and passenger in one query with `@EntityGraph`. Reserved seats for a list of flights come
-   from one `WHERE flight_id IN (...)` query (skipped for an empty list) and are sorted by row, then seat letter.
-10. **E-mail is sent after commit and never breaks the API.** `ReservationService` publishes a
-    `ReservationCreatedEvent` that carries an immutable record, not a JPA entity. A
-    `@TransactionalEventListener(phase = AFTER_COMMIT)` sends the e-mail, so nothing is sent for a rolled-back
-    transaction and no database connection is held during SMTP. SMTP connect, read and write timeouts are 5 s. A
-    `MailException` is logged as `ERROR`, so the client still gets `201 Created`. With `MAIL_ENABLED=false`, a
-    logging implementation replaces SMTP.
-11. **Errors follow RFC 7807.** A single `@RestControllerAdvice` turns domain exceptions, bean-validation errors,
-    malformed JSON, wrong parameter types and database constraint violations into `application/problem+json`. Each
-    response has a stable `urn:pgl:error:*` type and a `timestamp`.
-12. **Optional filters use Spring Data `Specification`.** A predicate is added only for a non-blank parameter. This
-    avoids the PostgreSQL error `function lower(bytea) does not exist` that `null` parameters cause in JPQL, and
-    gives the same behaviour on H2 and PostgreSQL.
-13. **Container image.** A multi-stage build resolves Maven dependencies in their own cached layer. The Spring Boot
-    jar is split into layers (`extract --layers`), so a code change only rebuilds a ~100 kB application layer. The
-    image runs on `eclipse-temurin:21-jre-alpine` as a non-root user and uses `MaxRAMPercentage` so the JVM respects
-    container memory limits.
-14. **The web UI is served by Nginx behind the same origin as the API.** Nginx serves the static React build and
-    proxies `/api/` to the backend, so the browser only talks to one origin and the backend needs no CORS
-    configuration. The Vite dev server proxies `/api` the same way. Nginx resolves the `backend` host per request
-    through Docker's DNS, so it starts even while the backend is down and follows the container after a restart.
-    Unknown paths fall back to `index.html` for client-side routing. Hashed assets are cached for a year, and
-    `index.html` is always revalidated. The UI mirrors the API's validation rules for quick feedback, but the API
-    stays the source of truth: every `ProblemDetail` is shown to the user, with `fieldErrors` next to their inputs.
+1. **Miejsce należy do rezerwacji, a nie do lotu.** Jeden lot może mieć wiele rezerwacji, więc `seat_number` znajduje się w tabeli `reservations`. `FlightResponse` udostępnia posortowaną listę zajętych miejsc (`reservedSeats`), a `/flights/{id}/seats` zwraca pełną mapę kabiny.
+2. **Loty posiadają datę wylotu.** Treść zadania wymaga daty wylotu w e-mailu z potwierdzeniem oraz informacji „czy wylot już się odbył”, dlatego `Flight` przechowuje `departureDateTime`, a dla lotów w obie strony także `returnDepartureDateTime`.
+3. **Znormalizowane tabele, płaskie DTO.** Tabela `reservations` przechowuje wyłącznie klucze obce, dzięki czemu zmiana adresu e-mail lub numeru telefonu pasażera od razu odzwierciedla się w jego rezerwacjach. `ReservationResponse` pozostaje płaskim obiektem zawierającym wszystkie dane lotu i pasażera potrzebne klientowi.
+4. **`departed` wyliczane na podstawie wstrzykiwanego `Clock` w strefie `Europe/Warsaw`.** Flaga nie jest zapisywana w bazie: obliczana jest jako `departureDateTime.isBefore(LocalDateTime.now(clock))`. Bean `Clock` jest przypięty do `Europe/Warsaw`, dzięki czemu kontener działający w UTC zwraca identyczne wyniki, a testy używają `Clock.fixed(...)` dla pełnej deterministyczności. Z tego samego `Clock` korzysta JPA Auditing (`created_at` / `updated_at`). Skrypt z danymi demo uzupełnia kolumny audytowe bazodanowym `CURRENT_TIMESTAMP`; nie są one zwracane przez API.
+5. **Polityka usuwania i edycji.** Usunięcie lotu lub pasażera z istniejącymi rezerwacjami zwraca `409`. Tę samą regułę wymusza baza danych przez `ON DELETE RESTRICT`. Lot można utworzyć z datą przeszłą na potrzeby demo, ale gdy już odleciał, nie można modyfikować ani samego lotu, ani jego rezerwacji.
+6. **Dwustopniowa ochrona przed podwójną rezerwacją.** `ReservationService` najpierw sprawdza, czy miejsce jest wolne, i zwraca czytelny błąd `409 seat-already-reserved`. Ograniczenie `uq_reservations_flight_seat UNIQUE (flight_id, seat_number)` wyłapuje współbieżne żądania, które przeszły to sprawdzenie w tej samej chwili. `saveAndFlush` ujawnia naruszenie wewnątrz obsługi żądania, a globalny handler mapuje je na ten sam kod `409`. Na PostgreSQL 12 równoległych żądań o to samo miejsce daje dokładnie jedno `201` i jedenaście odpowiedzi `409`.
+7. **Jednolity układ kabiny.** Każdy lot ma rzędy `1–20` i miejsca `A–F` (120 miejsc). Numery miejsc są przycinane, zamieniane na wielkie litery i walidowane wyrażeniem `^([1-9]|1[0-9]|20)[A-F]$`.
+8. **Unikalność `flightNumber` jako świadome uproszczenie.** Rzeczywiste linie lotnicze używają tego samego numeru lotu codziennie, więc naturalnym kluczem byłoby `(flight_number, departure_date_time)`. Tutaj unikalny numer lotu upraszcza API i interfejs użytkownika. Zastosowanie sztucznego klucza `id` pozwala w przyszłości poluzować tę regułę bez łamania referencji.
+9. **Brak leniwego ładowania poza transakcjami i brak zapytań N+1.** Opcja `spring.jpa.open-in-view` jest wyłączona. Zapytania o rezerwacje ładują lot i pasażera jednym zapytaniem przez `@EntityGraph`. Zajęte miejsca dla listy lotów pobierane są jednym zapytaniem `WHERE flight_id IN (...)` (pomijanym dla pustej listy) i sortowane najpierw po numerze rzędu, a potem po literze miejsca.
+10. **E-mail wysyłany po commicie i nigdy nie psuje odpowiedzi API.** `ReservationService` publikuje zdarzenie `ReservationCreatedEvent` niosące niemutowalny record, a nie encję JPA. `@TransactionalEventListener(phase = AFTER_COMMIT)` wysyła e-mail dopiero po trwałym zapisie w bazie, więc nic nie wychodzi przy rollbacku transakcji i połączenie bazodanowe nie jest blokowane na czas komunikacji SMTP. Timeouty połączenia, odczytu i zapisu SMTP wynoszą 5 s. Wyjątek `MailException` jest logowany na poziomie `ERROR`, a klient nadal otrzymuje `201 Created`. Przy `MAIL_ENABLED=false` implementacja logująca zastępuje SMTP.
+11. **Błędy zgodne z RFC 7807.** Pojedynczy `@RestControllerAdvice` zamienia wyjątki domenowe, błędy Bean Validation, niepoprawny JSON, błędne typy parametrów i naruszenia ograniczeń bazy na `application/problem+json`. Każda odpowiedź ma stabilny typ `urn:pgl:error:*` oraz `timestamp`.
+12. **Opcjonalne filtry oparte o Spring Data `Specification`.** Predykat jest dodawany tylko dla niepustego parametru. Unika to błędu PostgreSQL `function lower(bytea) does not exist`, jaki wywołują parametry `null` w JPQL, i gwarantuje identyczne działanie na H2 oraz PostgreSQL.
+13. **Obraz kontenerowy.** Wieloetapowy build rozwiązuje zależności Mavena w osobnej, cache'owanej warstwie. JAR Spring Boota jest rozpakowywany na warstwy (`extract --layers`), więc zmiana kodu przebudowuje wyłącznie ~100 kB warstwę aplikacji. Obraz działa na `eclipse-temurin:21-jre-alpine` jako użytkownik bez uprawnień roota i ustawia `MaxRAMPercentage`, aby JVM respektowała limity pamięci kontenera.
+14. **Interfejs webowy serwowany przez Nginx pod tym samym originem co API.** Nginx serwuje statyczny build Reacta i przekierowuje `/api/` do backendu, dzięki czemu przeglądarka rozmawia z jednym originem, a backend nie potrzebuje konfiguracji CORS. Serwer deweloperski Vite przekierowuje `/api` w ten sam sposób. Nginx rozwiązuje host `backend` dla każdego żądania przez DNS Dockera, więc uruchamia się nawet przy wyłączonym backendzie i odnajduje kontener po jego restarcie. Nieznane ścieżki wracają do `index.html` na potrzeby routingu po stronie klienta. Zasoby z hashami są cache'owane przez rok, a `index.html` zawsze rewalidowany. UI powiela reguły walidacji API dla szybkiego feedbacku, ale źródłem prawdy pozostaje API: każdy `ProblemDetail` jest pokazywany użytkownikowi, z `fieldErrors` obok odpowiednich pól.
 
-## Testing
+## Testy
 
 ```bash
 ./mvnw test          # Linux / macOS
 .\mvnw.cmd test      # Windows
 ```
 
-The suite needs no Docker and no running services. The `test` profile uses H2 in PostgreSQL mode with the same Flyway
-schema migration, without demo data.
+Zestaw testów nie wymaga Dockera ani żadnych uruchomionych usług. Profil `test` używa H2 w trybie PostgreSQL z tą samą migracją schematu Flyway, bez danych demonstracyjnych.
 
-- **Unit tests** (`*Test`, JUnit 5 + Mockito + AssertJ) cover the service rules: departed flights checked against a
-  fixed `Clock`, seat conflicts, uniqueness, round-trip validation and delete protection. They also cover DTO
-  normalisation and validation, the cabin layout, error mapping and the content of the SMTP e-mail, including
-  `MailException` handling.
-- **Integration tests** (`*IntegrationTest`, `@SpringBootTest` + MockMvc) exercise every endpoint over HTTP. They
-  check status codes, `ProblemDetail` bodies, filters, seat-map updates and the e-mail notification after commit
-  (`@MockitoBean`). Each test starts from clean tables and uses dates relative to the injected `Clock`. The tests are
-  not wrapped in `@Transactional`, so `AFTER_COMMIT` listeners really run.
+- **Testy jednostkowe** (`*Test`, JUnit 5 + Mockito + AssertJ) pokrywają reguły serwisowe: loty po wylocie sprawdzane względem stałego `Clock`, konflikty miejsc, unikalność, walidację lotów w obie strony oraz ochronę przed usuwaniem. Obejmują także normalizację i walidację DTO, układ kabiny, mapowanie błędów oraz treść e-maila SMTP, w tym obsługę `MailException`.
+- **Testy integracyjne** (`*IntegrationTest`, `@SpringBootTest` + MockMvc) testują każdy endpoint po HTTP. Sprawdzają kody statusu, treść `ProblemDetail`, filtry, aktualizację mapy miejsc oraz wysyłkę powiadomienia e-mail po commicie (`@MockitoBean`). Każdy test startuje na czystych tabelach i używa dat relatywnych względem wstrzykiwanego `Clock`. Testy nie są owinięte w `@Transactional`, dzięki czemu listenery `AFTER_COMMIT` wykonują się naprawdę.
 
-The web UI has its own unit tests (Vitest) for `ProblemDetail` parsing, form validation, date handling and the seat
-map rules:
+Interfejs webowy posiada własne testy jednostkowe (Vitest) dla parsowania `ProblemDetail`, walidacji formularzy, obsługi dat, paginacji oraz reguł mapy kabiny:
 
 ```bash
 cd frontend
@@ -324,26 +256,26 @@ npm ci
 npm test
 ```
 
-## Project structure
+## Struktura projektu
 
 ```text
 src/main/java/com/pgl/flightreservation/
 ├── config/          # Clock (Europe/Warsaw), JPA auditing, OpenAPI, locale
-├── common/          # Domain exceptions, GlobalExceptionHandler (ProblemDetail), auditable base entity
-├── flight/          # Flight entity, cabin layout, CRUD, filters, seat map
-├── passenger/       # Passenger entity, CRUD, search
-├── reservation/     # Reservation entity, business rules, reservation number generator
-└── notification/    # Confirmation e-mail: event, after-commit listener, SMTP and logging senders
+├── common/          # Wyjątki domenowe, GlobalExceptionHandler (ProblemDetail), bazowa encja audytowa
+├── flight/          # Encja Flight, układ kabiny, CRUD, filtry, mapa miejsc
+├── passenger/       # Encja Passenger, CRUD, wyszukiwanie
+├── reservation/     # Encja Reservation, reguły biznesowe, generator numerów rezerwacji
+└── notification/    # E-mail z potwierdzeniem: zdarzenie, listener after-commit, implementacja SMTP i logująca
 src/main/resources/
-├── db/migration/    # V1: schema (used by every profile)
-├── db/seed/         # V2: demo data (docker and local profiles only)
-└── application*.yml # Profiles: default, docker, local, test
+├── db/migration/    # V1: schemat (używany przez każdy profil)
+├── db/seed/         # V2: dane demonstracyjne (tylko profile docker i local)
+└── application*.yml # Profile: domyślny, docker, local, test
 frontend/
-├── src/api/         # Typed API client, ProblemDetail parsing
-├── src/components/  # Layout, seat map, modals, toasts, form building blocks
-├── src/features/    # Flights, passengers and reservations pages with their forms
-├── src/hooks/       # Data loading with request cancellation, debouncing, form error state
-├── src/utils/       # Date-time formatting without time-zone shifts, seat map helpers
-├── nginx.conf       # Static files, SPA fallback, /api/ reverse proxy
-└── Dockerfile       # Node build stage, Nginx runtime stage
+├── src/api/         # Typowany klient API, parsowanie ProblemDetail
+├── src/components/  # Layout, mapa kabiny, modale, toasty, paginacja, komponenty formularzy
+├── src/features/    # Widoki Flights, Passengers i Reservations wraz z formularzami
+├── src/hooks/       # Pobieranie danych z anulowaniem żądań, debounce, stan błędów formularza
+├── src/utils/       # Formatowanie dat bez przesunięć stref czasowych, helpery mapy miejsc i paginacji
+├── nginx.conf       # Pliki statyczne, SPA fallback, reverse proxy /api/
+└── Dockerfile       # Etap budowania Node, etap uruchomieniowy Nginx
 ```
