@@ -1,13 +1,18 @@
 # Flight Reservation System
 
-A REST API for managing **flights**, **passengers** and **seat reservations**, built with Java 21 and Spring Boot 4.1.
+A REST API and web application for managing **flights**, **passengers** and **seat reservations**, built with Java 21,
+Spring Boot 4.1 and React.
 
 The system covers full CRUD for the three resources, a seat map for each flight (rows `1–20`, seats `A–F`),
 protection against double-booking a seat (in the service layer and in the database), business rules for flights that
 have already departed, and an e-mail confirmation for every new reservation. Every error is returned as an
 RFC 7807 `ProblemDetail`.
 
-The whole stack (API + PostgreSQL 16 + Mailpit) starts with Docker Compose. A Docker-free mode (in-memory H2) is
+A React single-page app lets you manage all three resources and pick seats on an interactive cabin map. It shows
+how many of the 120 seats of each flight are taken, marks fully booked flights, and pages through the reservations
+list.
+
+The whole stack (web UI + API + PostgreSQL 16 + Mailpit) starts with Docker Compose. A Docker-free mode (in-memory H2) is
 available for quick local runs, and the test suite needs no Docker at all.
 
 ## Tech stack
@@ -21,13 +26,14 @@ available for quick local runs, and the test suite needs no Docker at all.
 | API documentation | OpenAPI 3 via springdoc-openapi 3.1.1 (Swagger UI) |
 | E-mail | Spring Mail (`JavaMailSender`) + [Mailpit](https://mailpit.axllent.org/) as a local SMTP server and inbox |
 | Testing | JUnit 5, Mockito, AssertJ, Spring MockMvc |
-| Build / packaging | Maven (wrapper included), multi-stage Docker image, Docker Compose |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router; Vitest and ESLint |
+| Build / packaging | Maven (wrapper included), multi-stage Docker images, Nginx for the web UI, Docker Compose |
 
 ## Quick start
 
 ### Option A: Docker Compose (recommended)
 
-Prerequisites: Docker with Docker Compose v2. Ports `8080`, `5432`, `1025` and `8025` must be free.
+Prerequisites: Docker with Docker Compose v2. Ports `3000`, `8080`, `5432`, `1025` and `8025` must be free.
 
 The stack reads its database credentials from a `.env` file, which is not committed. Create it from the template
 first:
@@ -46,15 +52,17 @@ If `.env` is missing, `docker compose` stops at once with an error such as `requ
 Copy .env.example to .env`. No container or volume is created. No password has a default value in
 `docker-compose.yml` or in the application configuration.
 
-Compose starts three services:
+Compose starts four services:
 
 | Service | Image | Purpose |
 | :--- | :--- | :--- |
 | `postgres` | `postgres:16-alpine` | Database with a named volume `postgres-data`; health checked with `pg_isready` |
 | `mailpit` | `axllent/mailpit:v1.34.1` | SMTP server on `1025` and web inbox on `8025` |
 | `backend` | built from `Dockerfile` | The API on `8080`; starts once PostgreSQL is healthy; health checked via Actuator |
+| `frontend` | built from `frontend/Dockerfile` | Nginx serving the web UI on `3000` and proxying `/api/` to the backend; starts once the backend is healthy |
 
-On first start, Flyway creates the schema and loads the [demo data](#demo-data).
+On first start, Flyway creates the schema and loads the [demo data](#demo-data). Open the web UI at
+http://localhost:3000.
 
 Useful commands:
 
@@ -79,10 +87,26 @@ migrations and demo data. E-mails are written to the application log instead of 
 
 The data lives in memory and is reset on every restart.
 
+### Option C: Web UI development server
+
+Prerequisites: Node.js 22 (22.12 or newer). The Vite dev server serves the web UI with hot reload and proxies `/api`
+to `http://localhost:8080`, so start the backend first with option A or B.
+
+```bash
+cd frontend
+npm ci
+npm run dev        # http://localhost:5173
+```
+
+Other scripts: `npm run build` (type check and production bundle in `frontend/dist`), `npm run lint` and
+`npm test`.
+
 ### URLs
 
 | What | URL | Available in |
 | :--- | :--- | :--- |
+| Web UI | http://localhost:3000 | Docker |
+| Web UI (dev server) | http://localhost:5173 | `npm run dev` |
 | Swagger UI | http://localhost:8080/swagger-ui.html | Docker, local |
 | OpenAPI specification (JSON) | http://localhost:8080/v3/api-docs | Docker, local |
 | Health check | http://localhost:8080/actuator/health | Docker, local |
@@ -99,6 +123,7 @@ All settings are read from environment variables. With Docker Compose, put them 
 | `POSTGRES_USER` | *(required)* | Database user |
 | `POSTGRES_PASSWORD` | *(required)* | Database password |
 | `POSTGRES_HOST_PORT` | `5432` | Host port for connecting a database client (bound to `127.0.0.1` only) |
+| `FRONTEND_HOST_PORT` | `3000` | Host port of the web UI (bound to `127.0.0.1` only) |
 | `MAIL_ENABLED` | `true` | `true` sends e-mails over SMTP; `false` only logs them |
 | `MAIL_FROM` | `no-reply@pgl-flights.local` | Sender address of the confirmation e-mails |
 | `MAIL_HOST` | `mailpit` | SMTP host |
@@ -125,16 +150,25 @@ MAIL_FROM=reservations@your-domain.com
 
 The `docker` and `local` profiles load demo data on startup. The automated tests start with an empty schema.
 
-| Flight | Route | Departure | Type | Reserved seats |
-| :--- | :--- | :--- | :--- | :--- |
-| `LH1347` | Gdansk (GDN) → Frankfurt (FRA) | 2025-03-14 11:40 | `ONE_WAY` | `7F` (**departed**) |
-| `LO381` | Warsaw (WAW) → London (LHR) | 2027-06-20 08:30 | `ONE_WAY` | `12A` |
-| `LO27` | Warsaw (WAW) → New York (JFK) | 2027-07-10 16:05, return 2027-07-24 18:40 | `ROUND_TRIP` | `3C` |
-| `FR1902` | Krakow (KRK) → Barcelona (BCN) | 2027-09-05 06:15 | `ONE_WAY` | none |
+| Flight | Route | Departure | Type | Reserved seats | Shows |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `LH1347` | Gdansk (GDN) → Frankfurt (FRA) | 2025-03-14 11:40 | `ONE_WAY` | `7F` | Departed flight with a reservation: it cannot be edited or deleted (`409`), and its reservation cannot be changed or cancelled |
+| `AF1147` | Warsaw (WAW) → Paris (CDG) | 2025-05-10 09:15 | `ONE_WAY` | none | Departed flight without reservations: it cannot be edited, but it can be deleted (`204`) |
+| `LO381` | Warsaw (WAW) → London (LHR) | 2027-06-20 08:30 | `ONE_WAY` | `1A`, `12A`, `12B` | Upcoming flight with a few reservations |
+| `LO27` | Warsaw (WAW) → New York (JFK) | 2027-07-10 16:05, return 2027-07-24 18:40 | `ROUND_TRIP` | `3C` | Round trip |
+| `BA851` | Warsaw (WAW) → London (LHR) | 2027-08-15 12:30 | `ONE_WAY` | all 120 | Fully booked flight (`120 / 120`, no seat left) |
+| `FR1902` | Krakow (KRK) → Barcelona (BCN) | 2027-09-05 06:15 | `ONE_WAY` | none | Empty upcoming flight |
 
-Passengers: Jan Kowalski, Anna Nowak and John Smith (`*@example.com`), one reservation each. `LH1347` has already
-departed, so it shows `departed: true`. Its reservation `PGL-A1C5E3F7` can be read but cannot be changed or
-cancelled.
+| Passenger | E-mail | Reservations |
+| :--- | :--- | :--- |
+| Jan Kowalski | `jan.kowalski@example.com` | `PGL-8F3A2C1B` (`LO381`, `12A`) |
+| Anna Nowak | `anna.nowak@example.com` | `PGL-5C8E1A73` (`LO381`, `1A`), `PGL-4D7E9B20` (`LO27`, `3C`) |
+| John Smith | `john.smith@example.com` | `PGL-A1C5E3F7` (`LH1347`, `7F`, departed) |
+| Łukasz Wiśniewski | `lukasz.wisniewski@example.com` | none, so he can be deleted (`204`); his name shows UTF-8 handling in Mailpit |
+| Maria Zielińska | `maria.zielinska@example.com` | `PGL-9E2B7D46` (`LO381`, `12B`) and all 120 seats of `BA851` (`PGL-F000001A` … `PGL-F000020F`) |
+
+In total there are 6 flights, 5 passengers and 125 reservations, which is enough to page through the reservations
+list in the web UI.
 
 ## API overview
 
@@ -175,7 +209,8 @@ curl -X POST http://localhost:8080/api/v1/passengers \
   -H "Content-Type: application/json" \
   -d '{"firstName":"Ewa","lastName":"Zielinska","email":"Ewa.Zielinska@example.com","phoneNumber":"+48 512 345 678"}'
 
-# Reserve seat 14C on flight LO381; the confirmation appears in Mailpit (http://localhost:8025)
+# Reserve seat 14C on flight LO381 (id 1) for Łukasz Wiśniewski (id 4); the confirmation appears in Mailpit
+# (http://localhost:8025)
 curl -X POST http://localhost:8080/api/v1/reservations \
   -H "Content-Type: application/json" \
   -d '{"flightId":1,"passengerId":4,"seatNumber":"14c"}'
@@ -253,6 +288,13 @@ The body contains the passenger name, reservation number, flight number, departu
     jar is split into layers (`extract --layers`), so a code change only rebuilds a ~100 kB application layer. The
     image runs on `eclipse-temurin:21-jre-alpine` as a non-root user and uses `MaxRAMPercentage` so the JVM respects
     container memory limits.
+14. **The web UI is served by Nginx behind the same origin as the API.** Nginx serves the static React build and
+    proxies `/api/` to the backend, so the browser only talks to one origin and the backend needs no CORS
+    configuration. The Vite dev server proxies `/api` the same way. Nginx resolves the `backend` host per request
+    through Docker's DNS, so it starts even while the backend is down and follows the container after a restart.
+    Unknown paths fall back to `index.html` for client-side routing. Hashed assets are cached for a year, and
+    `index.html` is always revalidated. The UI mirrors the API's validation rules for quick feedback, but the API
+    stays the source of truth: every `ProblemDetail` is shown to the user, with `fieldErrors` next to their inputs.
 
 ## Testing
 
@@ -273,6 +315,15 @@ schema migration, without demo data.
   (`@MockitoBean`). Each test starts from clean tables and uses dates relative to the injected `Clock`. The tests are
   not wrapped in `@Transactional`, so `AFTER_COMMIT` listeners really run.
 
+The web UI has its own unit tests (Vitest) for `ProblemDetail` parsing, form validation, date handling and the seat
+map rules:
+
+```bash
+cd frontend
+npm ci
+npm test
+```
+
 ## Project structure
 
 ```text
@@ -287,6 +338,12 @@ src/main/resources/
 ├── db/migration/    # V1: schema (used by every profile)
 ├── db/seed/         # V2: demo data (docker and local profiles only)
 └── application*.yml # Profiles: default, docker, local, test
+frontend/
+├── src/api/         # Typed API client, ProblemDetail parsing
+├── src/components/  # Layout, seat map, modals, toasts, form building blocks
+├── src/features/    # Flights, passengers and reservations pages with their forms
+├── src/hooks/       # Data loading with request cancellation, debouncing, form error state
+├── src/utils/       # Date-time formatting without time-zone shifts, seat map helpers
+├── nginx.conf       # Static files, SPA fallback, /api/ reverse proxy
+└── Dockerfile       # Node build stage, Nginx runtime stage
 ```
-
-The detailed specification (in Polish) is in [`SPEC.md`](SPEC.md).
